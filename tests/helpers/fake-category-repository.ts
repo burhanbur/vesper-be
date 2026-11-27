@@ -40,6 +40,8 @@ export class FakeCategoryRepository implements CategoryRepository {
       userId,
       name: input.name,
       type: input.type,
+      icon: input.icon ?? null,
+      color: input.color ?? null,
       version: 1n,
       createdAt: now,
       updatedAt: now,
@@ -66,6 +68,8 @@ export class FakeCategoryRepository implements CategoryRepository {
       ...existing,
       name: input.name ?? existing.name,
       type: input.type ?? existing.type,
+      icon: input.icon === undefined ? existing.icon : input.icon,
+      color: input.color === undefined ? existing.color : input.color,
       version: existing.version + 1n,
       updatedAt: new Date(),
     };

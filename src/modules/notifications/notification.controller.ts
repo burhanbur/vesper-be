@@ -30,5 +30,14 @@ export function createNotificationController(service: NotificationService) {
       message: 'Notifikasi berhasil ditandai sebagai dibaca.',
     });
   };
-  return { list, markRead };
+  const markAllRead: RequestHandler = async (request, response) => {
+    const principal = response.locals.auth as AuthPrincipal;
+    const result = await service.markAllRead(principal.id);
+    response.set('Cache-Control', 'no-store');
+    sendSuccess(request, response, {
+      data: result,
+      message: 'Semua notifikasi berhasil ditandai sebagai dibaca.',
+    });
+  };
+  return { list, markRead, markAllRead };
 }

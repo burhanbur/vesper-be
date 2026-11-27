@@ -1,14 +1,29 @@
 import { z } from '../../common/openapi/zod.js';
+import { sanitizeCurrencyString } from '../../common/utils/currency-sanitizer.js';
 import {
   TransactionAmountSchema,
   TransactionVersionSchema,
 } from '../transactions/transaction.schema.js';
+
+export const TransferFeeSchema = z.preprocess(
+  sanitizeCurrencyString,
+  z
+    .string()
+    .regex(/^(?:0|[1-9]\d{0,17})(?:\.\d{1,2})?$/)
+    .openapi({
+      description:
+        'Optional non-negative decimal(20,2) transfer admin fee string; recorded as an EXPENSE on the source account when greater than zero.',
+      example: '2500.00',
+    }),
+);
 
 export const CreateTransferSchema = z
   .strictObject({
     from_account_id: z.uuid(),
     to_account_id: z.uuid(),
     amount: TransactionAmountSchema,
+    fee: TransferFeeSchema.optional(),
+    fee_category_id: z.uuid().optional(),
     transacted_at: z.iso.datetime({ offset: true }),
     description: z.string().trim().min(1).max(5000).nullable().default(null),
   })
@@ -23,6 +38,8 @@ export const TransferDtoSchema = z.strictObject({
   from_transaction_id: z.uuid(),
   to_transaction_id: z.uuid(),
   amount: TransactionAmountSchema,
+  fee: TransferFeeSchema.optional(),
+  fee_transaction_id: z.uuid().nullable().optional(),
   transacted_at: z.iso.datetime(),
   description: z.string().nullable(),
   version: TransactionVersionSchema,

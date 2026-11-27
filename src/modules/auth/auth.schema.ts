@@ -24,6 +24,15 @@ export const RefreshTokenSchema = z.strictObject({
   refresh_token: z.string().min(1),
 });
 
+export const ChangePasswordSchema = z.strictObject({
+  current_password: z.string().min(1).max(128),
+  new_password: z.string().min(8).max(128),
+});
+
+export const ChangePasswordResultDtoSchema = z.strictObject({
+  revoked_other_sessions: z.number().int().min(0),
+});
+
 export const AuthUserDtoSchema = z.object({
   id: z.uuid(),
   name: z.string(),
@@ -44,4 +53,5 @@ export const AuthPayloadDtoSchema = z.object({
 export type LoginInput = z.infer<typeof LoginSchema>;
 export type RegisterInput = z.infer<typeof RegisterSchema>;
 export type RefreshTokenInput = z.infer<typeof RefreshTokenSchema>;
+export type ChangePasswordInput = z.infer<typeof ChangePasswordSchema>;
 export type AuthPayloadDto = z.infer<typeof AuthPayloadDtoSchema>;

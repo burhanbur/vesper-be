@@ -13,6 +13,9 @@ export const ListNotificationsQuerySchema = z.strictObject({
 export const NotificationIdParamsSchema = z.strictObject({ id: z.uuid() });
 export const MarkNotificationReadBodySchema = z.strictObject({});
 export const MarkNotificationReadSchema = MarkNotificationReadBodySchema.optional();
+export const MarkAllNotificationsReadResultSchema = z.strictObject({
+  marked_count: z.number().int().min(0),
+});
 
 // JSON-only values; the annotation describes arbitrary JSON without exposing persistence types.
 export const NotificationMetadataSchema = z.json().openapi({
@@ -37,3 +40,4 @@ export const NotificationDtoSchema = z.strictObject({
 export type ListNotificationsQuery = z.infer<typeof ListNotificationsQuerySchema>;
 export type NotificationDto = z.infer<typeof NotificationDtoSchema>;
 export type NotificationIdParams = z.infer<typeof NotificationIdParamsSchema>;
+export type MarkAllNotificationsReadResult = z.infer<typeof MarkAllNotificationsReadResultSchema>;

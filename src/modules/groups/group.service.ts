@@ -1,5 +1,9 @@
 import { randomBytes } from 'node:crypto';
 import { AppError } from '../../common/errors/app-error.js';
+import {
+  emitNotification,
+  type NotificationRepository,
+} from '../notifications/notification.repository.js';
 import { isGroupCodeCollision, type GroupRepository } from './group.repository.js';
 import type { GroupPage, GroupCategoryInput, GroupCategoryPatch } from './group.schema.js';
 
@@ -18,7 +22,10 @@ function paginate<T>(result: { items: T[]; total: number }, page: GroupPage) {
   };
 }
 export class GroupService {
-  constructor(private readonly repository: GroupRepository) { }
+  constructor(
+    private readonly repository: GroupRepository,
+    private readonly notificationRepository?: NotificationRepository,
+  ) {}
   async create(userId: string, name: string) {
     for (let attempt = 0; attempt < 5; attempt++) {
       // 48 bits cryptographic entropy, uppercase short alphanumeric, no modulo bias.
@@ -35,11 +42,27 @@ export class GroupService {
       message: 'Grup belum dapat dibuat. Silakan coba lagi.',
     });
   }
-  join(userId: string, id: string, code: string) {
-    return this.repository.join(userId, id, code);
+  async join(userId: string, id: string, code: string) {
+    const group = await this.repository.join(userId, id, code);
+    await emitNotification(this.notificationRepository, {
+      userId,
+      type: 'info',
+      title: 'Bergabung ke grup',
+      body: `Anda telah bergabung ke grup "${group.name}".`,
+      metadata: { resource_type: 'group', group_id: group.id },
+    });
+    return group;
   }
-  joinByCode(userId: string, code: string) {
-    return this.repository.joinByCode(userId, code);
+  async joinByCode(userId: string, code: string) {
+    const group = await this.repository.joinByCode(userId, code);
+    await emitNotification(this.notificationRepository, {
+      userId,
+      type: 'info',
+      title: 'Bergabung ke grup',
+      body: `Anda telah bergabung ke grup "${group.name}".`,
+      metadata: { resource_type: 'group', group_id: group.id },
+    });
+    return group;
   }
   async list(userId: string, page: GroupPage) {
     return paginate(await this.repository.list(userId, page), page);

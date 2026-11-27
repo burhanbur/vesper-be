@@ -8,6 +8,8 @@ import { z } from '../common/openapi/zod.js';
 import {
   AuthPayloadDtoSchema,
   AuthUserDtoSchema,
+  ChangePasswordResultDtoSchema,
+  ChangePasswordSchema,
   LoginSchema,
   RefreshTokenSchema,
   RegisterSchema,
@@ -284,6 +286,47 @@ registry.registerPath({
     },
     401: {
       description: 'Access token or session is invalid or expired.',
+      content: { 'application/json': { schema: ErrorResponse } },
+    },
+  },
+});
+
+const ChangePasswordResponse = registry.register(
+  'ChangePasswordResponse',
+  createSuccessResponseSchema(ChangePasswordResultDtoSchema),
+);
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/v1/auth/change-password',
+  tags: ['Authentication'],
+  summary: 'Change current user password',
+  description:
+    'Verifies the current password, updates the password hash, and revokes all other active Redis sessions while keeping the current session alive.',
+  operationId: 'changePassword',
+  security: [{ bearerAuth: [] }],
+  request: {
+    body: { required: true, content: { 'application/json': { schema: ChangePasswordSchema } } },
+  },
+  responses: {
+    200: {
+      description: 'Password updated and other sessions revoked.',
+      content: { 'application/json': { schema: ChangePasswordResponse } },
+    },
+    400: {
+      description: 'Current password is incorrect.',
+      content: { 'application/json': { schema: ErrorResponse } },
+    },
+    401: {
+      description: 'Access token or session is invalid or expired.',
+      content: { 'application/json': { schema: ErrorResponse } },
+    },
+    422: {
+      description: 'Invalid request body or unchanged password.',
+      content: { 'application/json': { schema: ErrorResponse } },
+    },
+    429: {
+      description: 'Authentication rate limit exceeded.',
       content: { 'application/json': { schema: ErrorResponse } },
     },
   },

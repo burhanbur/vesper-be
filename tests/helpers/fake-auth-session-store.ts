@@ -6,7 +6,9 @@ import type {
 } from '../../src/modules/auth/auth-session.store.js';
 import { constantTimeEqual } from '../../src/modules/auth/auth.crypto.js';
 
-type SessionState = CreateAuthSessionInput;
+type SessionState = CreateAuthSessionInput & {
+  deviceId?: string;
+};
 
 function key(userId: string, sessionId: string): string {
   return `${userId}:${sessionId}`;
@@ -42,7 +44,10 @@ export class FakeAuthSessionStore implements AuthSessionStore {
       this.sessions.delete(sessionKey);
       return 'reused';
     }
-    this.sessions.set(sessionKey, { ...input });
+    this.sessions.set(sessionKey, {
+      ...input,
+      ...(session.deviceId ? { deviceId: session.deviceId } : {}),
+    });
     return 'rotated';
   }
 
@@ -62,5 +67,33 @@ export class FakeAuthSessionStore implements AuthSessionStore {
 
   async revokeSession(userId: string, sessionId: string): Promise<void> {
     this.sessions.delete(key(userId, sessionId));
+  }
+
+  async linkSessionToDevice(userId: string, sessionId: string, deviceId: string): Promise<void> {
+    const session = this.sessions.get(key(userId, sessionId));
+    if (!session) return;
+    session.deviceId = deviceId;
+  }
+
+  async revokeDeviceSessions(userId: string, deviceId: string): Promise<number> {
+    let revoked = 0;
+    for (const [entryKey, session] of this.sessions.entries()) {
+      if (session.userId === userId && session.deviceId === deviceId) {
+        this.sessions.delete(entryKey);
+        revoked += 1;
+      }
+    }
+    return revoked;
+  }
+
+  async revokeOtherSessions(userId: string, exceptSessionId: string): Promise<number> {
+    let revoked = 0;
+    for (const [entryKey, session] of this.sessions.entries()) {
+      if (session.userId === userId && session.sessionId !== exceptSessionId) {
+        this.sessions.delete(entryKey);
+        revoked += 1;
+      }
+    }
+    return revoked;
   }
 }

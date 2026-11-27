@@ -1,7 +1,11 @@
 import { AppError } from '../../common/errors/app-error.js';
 import type { PaginatedData } from '../../common/http/api-response.js';
 import type { NotificationRepository } from './notification.repository.js';
-import type { ListNotificationsQuery, NotificationDto } from './notification.schema.js';
+import type {
+  ListNotificationsQuery,
+  MarkAllNotificationsReadResult,
+  NotificationDto,
+} from './notification.schema.js';
 import { toNotificationDto } from './notification.types.js';
 
 export class NotificationService {
@@ -36,5 +40,10 @@ export class NotificationService {
       });
     }
     return toNotificationDto(notification);
+  }
+
+  async markAllRead(userId: string): Promise<MarkAllNotificationsReadResult> {
+    const markedCount = await this.repository.markAllRead(userId);
+    return { marked_count: markedCount };
   }
 }

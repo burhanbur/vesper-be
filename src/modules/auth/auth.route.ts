@@ -8,16 +8,23 @@ import {
   createRefreshRateLimit,
   createRegisterRateLimit,
 } from './auth-rate-limit.js';
-import { LoginSchema, RefreshTokenSchema, RegisterSchema } from './auth.schema.js';
+import {
+  ChangePasswordSchema,
+  LoginSchema,
+  RefreshTokenSchema,
+  RegisterSchema,
+} from './auth.schema.js';
 import type { AuthSessionStore } from './auth-session.store.js';
 import { AuthService } from './auth.service.js';
 import { AuthTokenService } from './auth-token.service.js';
 import type { AuthUserRepository } from './auth-user.repository.js';
+import type { NotificationRepository } from '../notifications/notification.repository.js';
 
 export function createAuthService(
   repository: AuthUserRepository,
   sessionStore: AuthSessionStore,
   config: AppConfig,
+  notificationRepository?: NotificationRepository,
 ): AuthService {
   const tokenService = new AuthTokenService({
     accessSecret: config.JWT_ACCESS_SECRET,
@@ -25,7 +32,13 @@ export function createAuthService(
     issuer: config.AUTH_JWT_ISSUER,
     audience: config.AUTH_JWT_AUDIENCE,
   });
-  return new AuthService({ repository, sessionStore, tokenService, options: config });
+  return new AuthService({
+    repository,
+    sessionStore,
+    tokenService,
+    options: config,
+    ...(notificationRepository ? { notificationRepository } : {}),
+  });
 }
 
 export function createAuthRouter(service: AuthService, config: AppConfig): Router {
@@ -53,6 +66,13 @@ export function createAuthRouter(service: AuthService, config: AppConfig): Route
   );
   router.post('/logout', requireAuthentication, controller.logout);
   router.get('/me', requireAuthentication, controller.me);
+  router.post(
+    '/change-password',
+    requireAuthentication,
+    createLoginRateLimit(config),
+    validateRequest({ body: ChangePasswordSchema }),
+    controller.changePassword,
+  );
 
   return router;
 }

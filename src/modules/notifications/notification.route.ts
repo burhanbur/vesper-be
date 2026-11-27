@@ -19,6 +19,11 @@ export function createNotificationRouter(
   const controller = createNotificationController(new NotificationService(repository));
   router.use(createRequireAuthentication(authService));
   router.get('/', validateRequest({ query: ListNotificationsQuerySchema }), controller.list);
+  router.post(
+    '/read-all',
+    validateRequest({ body: MarkNotificationReadSchema }),
+    controller.markAllRead,
+  );
   router.patch(
     '/:id/read',
     validateRequest({

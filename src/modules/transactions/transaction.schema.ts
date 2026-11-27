@@ -59,6 +59,16 @@ export const ListTransactionsQuerySchema = z.strictObject({
   account_id: z.uuid().optional(),
   category_id: z.uuid().optional(),
   type: z.enum(['INCOME', 'EXPENSE', 'TRANSFER']).optional(),
+  search: z
+    .string()
+    .trim()
+    .min(1)
+    .max(200)
+    .optional()
+    .openapi({
+      description: 'Case-insensitive substring search across description, category name, and account name.',
+      example: 'kopi',
+    }),
   date_range: z
     .string()
     .refine((value) => {

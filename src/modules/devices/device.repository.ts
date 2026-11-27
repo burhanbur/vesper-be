@@ -10,6 +10,7 @@ export interface DeviceRepository {
     id: string,
     input: RegisterDeviceInput,
   ): Promise<{ device: DeviceRecord; created: boolean }>;
+  delete(userId: string, id: string): Promise<void>;
 }
 
 export class PrismaDeviceRepository implements DeviceRepository {
@@ -63,6 +64,25 @@ export class PrismaDeviceRepository implements DeviceRepository {
         });
       }
       return { device, created: inserted.count === 1 };
+    });
+  }
+
+  async delete(userId: string, id: string): Promise<void> {
+    await this.client.$transaction(async (transaction) => {
+      const existing = await transaction.device.findFirst({ where: { id, userId } });
+      if (!existing) {
+        throw new AppError({
+          statusCode: 404,
+          code: 'DEVICE_NOT_FOUND',
+          message: 'Perangkat tidak ditemukan.',
+        });
+      }
+      const recoveryCount = await transaction.investmentRecovery.count({
+        where: { deviceId: id },
+      });
+      if (recoveryCount === 0) {
+        await transaction.device.delete({ where: { id } });
+      }
     });
   }
 }

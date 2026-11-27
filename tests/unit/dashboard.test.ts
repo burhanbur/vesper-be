@@ -95,6 +95,47 @@ describe('dashboard calendar', () => {
     ).rejects.toThrow();
     expect(summarize).not.toHaveBeenCalled();
   });
+
+  it('supports custom IANA timezones (WITA, WIT, UTC, DST) and rejects invalid zones', () => {
+    const makassar = dashboardPeriodBounds(
+      DashboardSummaryQuerySchema.parse({
+        period: 'daily',
+        value: '2026-10-15',
+        timezone: 'Asia/Makassar',
+      }),
+    );
+    expect(makassar.timezone).toBe('Asia/Makassar');
+    expect(makassar.start.toISOString()).toBe('2026-10-14T16:00:00.000Z');
+    expect(makassar.end.toISOString()).toBe('2026-10-15T16:00:00.000Z');
+
+    const jayapura = dashboardPeriodBounds(
+      DashboardSummaryQuerySchema.parse({
+        period: 'monthly',
+        value: '2026-10',
+        timezone: 'Asia/Jayapura',
+      }),
+    );
+    expect(jayapura.start.toISOString()).toBe('2026-09-30T15:00:00.000Z');
+    expect(jayapura.end.toISOString()).toBe('2026-10-31T15:00:00.000Z');
+
+    const utc = dashboardPeriodBounds(
+      DashboardSummaryQuerySchema.parse({
+        period: 'daily',
+        value: '2026-10-15',
+        timezone: 'UTC',
+      }),
+    );
+    expect(utc.start.toISOString()).toBe('2026-10-15T00:00:00.000Z');
+    expect(utc.end.toISOString()).toBe('2026-10-16T00:00:00.000Z');
+
+    expect(
+      DashboardSummaryQuerySchema.safeParse({
+        period: 'daily',
+        value: '2026-10-15',
+        timezone: 'Invalid/Zone',
+      }).success,
+    ).toBe(false);
+  });
 });
 
 describe('dashboard repository and service', () => {

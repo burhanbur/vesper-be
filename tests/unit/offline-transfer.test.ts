@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { OpenAPIRegistry, OpenApiGeneratorV31 } from '@asteasolutions/zod-to-openapi';
 import { Prisma, type PrismaClient } from '../../src/generated/prisma/client.js';
 import { PrismaTransferRepository } from '../../src/modules/transfers/transfer.repository.js';
+import { CreateTransferSchema } from '../../src/modules/transfers/transfer.schema.js';
 import { PushItemSchema } from '../../src/modules/sync/sync.schema.js';
 import { registerSyncOpenApi } from '../../src/modules/sync/sync.openapi.js';
 
@@ -41,7 +42,11 @@ function harness() {
       update: vi.fn(async ({ data }: { data: Prisma.TransactionUncheckedUpdateInput }) => data),
     },
     accountType: {
-      findFirst: vi.fn().mockResolvedValue({ id: uuid(99), category: 'CASH' }),
+      findFirst: vi.fn().mockResolvedValue({ id: uuid(99), userId: actor, category: 'CASH' }),
+    },
+    category: {
+      findFirst: vi.fn().mockResolvedValue({ id: uuid(88), userId: actor, name: 'Biaya Admin', type: 'EXPENSE' }),
+      create: vi.fn(async ({ data }: { data: { id: string } }) => data),
     },
   };
   // Database-free boundary; the real repository still owns a single transaction callback.
@@ -236,9 +241,11 @@ describe('offline atomic transfer commands', () => {
     const { tx, repository } = harness();
     tx.transfer.findUnique.mockResolvedValue(persisted());
     const res = await repository.deleteOffline(actor, id, '1');
-    expect(tx.transfer.update).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ deletedBy: actor }) }),
-    );
+    expect(tx.transfer.update).toHaveBeenCalledOnce();
+    const deleteUpdateArg = tx.transfer.update.mock.calls[0]?.[0] as
+      | { data?: { deletedBy?: string } }
+      | undefined;
+    expect(deleteUpdateArg?.data?.deletedBy).toBe(actor);
     expect(tx.transaction.update).toHaveBeenCalledTimes(2);
     expect(ledger.recompute).toHaveBeenCalledOnce();
     expect(res.id).toBe(id);
@@ -263,5 +270,64 @@ describe('offline atomic transfer commands', () => {
     expect(JSON.stringify(document.components?.schemas?.SyncPushItem)).toContain(
       'from_transaction_id',
     );
+  });
+  it('supports optional transfer admin fee by creating an EXPENSE transaction atomically', async () => {
+    const parsed = CreateTransferSchema.safeParse({
+      from_account_id: payload.from_account_id,
+      to_account_id: payload.to_account_id,
+      amount: '500000.00',
+      fee: '2500.00',
+      transacted_at: payload.transacted_at,
+      description: 'Top up e-wallet',
+    });
+    expect(parsed.success).toBe(true);
+    expect(
+      CreateTransferSchema.safeParse({
+        from_account_id: payload.from_account_id,
+        to_account_id: payload.to_account_id,
+        amount: '500000.00',
+        fee: '-100.00',
+        transacted_at: payload.transacted_at,
+      }).success,
+    ).toBe(false);
+
+    const { tx, repository } = harness();
+    const record = await repository.create(actor, id, parsed.data!);
+    expect(record.fee).toBe('2500.00');
+    expect(record.feeTransactionId).toBeTruthy();
+
+    const data = tx.transaction.createMany.mock.calls[0]?.[0] as {
+      data: Prisma.TransactionCreateManyInput[];
+    };
+    expect(data.data).toHaveLength(3);
+    expect(data.data[2]).toMatchObject({
+      accountId: payload.from_account_id,
+      categoryId: uuid(88),
+      transferId: null,
+      type: 'EXPENSE',
+      description: 'Biaya admin: Top up e-wallet',
+    });
+    expect(new Prisma.Decimal(data.data[2]!.amount as Prisma.Decimal).toFixed(2)).toBe('2500.00');
+    expect(ledger.recompute).toHaveBeenCalledOnce();
+  });
+  it('rejects invalid fee_category_id before creating transfer', async () => {
+    const { tx, repository } = harness();
+    tx.category.findFirst.mockResolvedValue(null);
+    await expect(
+      repository.create(actor, id, {
+        from_account_id: payload.from_account_id,
+        to_account_id: payload.to_account_id,
+        amount: '500000.00',
+        fee: '2500.00',
+        fee_category_id: uuid(77),
+        transacted_at: payload.transacted_at,
+        description: null,
+      }),
+    ).rejects.toMatchObject({
+      statusCode: 422,
+      code: 'TRANSFER_FEE_CATEGORY_INVALID',
+    });
+    expect(tx.transfer.create).not.toHaveBeenCalled();
+    expect(tx.transaction.createMany).not.toHaveBeenCalled();
   });
 });

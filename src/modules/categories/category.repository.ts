@@ -58,7 +58,15 @@ export class PrismaCategoryRepository implements CategoryRepository {
 
   create(userId: string, id: string, input: CreateCategoryInput) {
     return this.client.category.create({
-      data: { id, userId, name: input.name, type: input.type, version: 1n },
+      data: {
+        id,
+        userId,
+        name: input.name,
+        type: input.type,
+        icon: input.icon ?? null,
+        color: input.color ?? null,
+        version: 1n,
+      },
     });
   }
 
@@ -111,6 +119,8 @@ export class PrismaCategoryRepository implements CategoryRepository {
             : {
                 ...(input.name === undefined ? {} : { name: input.name }),
                 ...(input.type === undefined ? {} : { type: input.type }),
+                ...(input.icon === undefined ? {} : { icon: input.icon }),
+                ...(input.color === undefined ? {} : { color: input.color }),
               }),
         };
         const updated = await tx.category.updateMany({ where: { ...where, version }, data });

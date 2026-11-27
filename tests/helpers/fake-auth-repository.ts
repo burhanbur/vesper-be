@@ -71,4 +71,10 @@ export class FakeAuthRepository implements AuthUserRepository {
     this.users.set(data.email, record);
     return record;
   }
+
+  async updatePasswordHash(userId: string, passwordHash: string): Promise<void> {
+    const user = [...this.users.values()].find((candidate) => candidate.id === userId);
+    if (!user) throw new Error('Fake auth user not found');
+    user.passwordHash = passwordHash;
+  }
 }

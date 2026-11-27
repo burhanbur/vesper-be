@@ -2,7 +2,12 @@ import type { RequestHandler } from 'express';
 import { sendSuccess } from '../../common/http/api-response.js';
 import type { ValidatedInput } from '../../common/middleware/validate.js';
 import { readBearerToken } from './auth.middleware.js';
-import type { LoginInput, RefreshTokenInput, RegisterInput } from './auth.schema.js';
+import type {
+  ChangePasswordInput,
+  LoginInput,
+  RefreshTokenInput,
+  RegisterInput,
+} from './auth.schema.js';
 import type { AuthService } from './auth.service.js';
 import type { AuthPrincipal, AuthResult } from './auth.types.js';
 
@@ -75,5 +80,18 @@ export function createAuthController(service: AuthService) {
     });
   };
 
-  return { register, login, refresh, logout, me };
+  const changePassword: RequestHandler = async (request, response) => {
+    const principal = response.locals.auth as AuthPrincipal;
+    const input = validated(response.locals).body as ChangePasswordInput;
+    const result = await service.changePassword(principal, input);
+    response.set('Cache-Control', 'no-store');
+    sendSuccess(request, response, {
+      data: {
+        revoked_other_sessions: result.revokedOtherSessions,
+      },
+      message: 'Kata sandi berhasil diubah.',
+    });
+  };
+
+  return { register, login, refresh, logout, me, changePassword };
 }

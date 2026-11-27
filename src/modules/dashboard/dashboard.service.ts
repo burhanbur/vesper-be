@@ -9,12 +9,13 @@ export class DashboardService {
   constructor(private readonly repository: DashboardRepository) {}
 
   async summary(userId: string, query: DashboardSummaryQuery): Promise<DashboardSummaryDto> {
-    const { start, end } = dashboardPeriodBounds(query);
+    const { start, end, timezone } = dashboardPeriodBounds(query);
     const { income, expense } = await this.repository.summarize(userId, start, end);
     return {
-      ...query,
+      period: query.period,
+      value: query.value,
       end_value: query.end_value ?? query.value,
-      timezone: 'Asia/Jakarta',
+      timezone,
       start_at: start.toISOString(),
       end_at: end.toISOString(),
       income_total: income.toFixed(2),

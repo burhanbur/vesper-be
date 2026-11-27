@@ -21,6 +21,7 @@ export const AllocationClassSchema = z.object({
   known_amount: amount,
   market_value: amount.nullable(),
   weight_percent: weight,
+  known_weight_percent: weight.optional(),
   unavailable_count: z.number().int().nonnegative(),
 });
 export const AllocationInstrumentSchema = z.object({
@@ -33,6 +34,7 @@ export const AllocationInstrumentSchema = z.object({
   known_amount: amount,
   market_value: amount.nullable(),
   weight_percent: weight,
+  known_weight_percent: weight.optional(),
   price_date: z.iso.date().nullable(),
   price_source: z.string().nullable(),
   stale: z.boolean().nullable(),

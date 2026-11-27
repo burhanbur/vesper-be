@@ -2,7 +2,7 @@ import type { RequestHandler } from 'express';
 import { sendSuccess } from '../../common/http/api-response.js';
 import type { ValidatedInput } from '../../common/middleware/validate.js';
 import type { AuthPrincipal } from '../auth/auth.types.js';
-import type { ListDevicesQuery, RegisterDeviceInput } from './device.schema.js';
+import type { DeviceIdParams, ListDevicesQuery, RegisterDeviceInput } from './device.schema.js';
 import type { DeviceService } from './device.service.js';
 
 export function createDeviceController(service: DeviceService) {
@@ -23,7 +23,7 @@ export function createDeviceController(service: DeviceService) {
     const principal = response.locals.auth as AuthPrincipal;
     const validated = response.locals.validated as ValidatedInput;
     const input = validated.body as RegisterDeviceInput;
-    const result = await service.register(principal.id, input);
+    const result = await service.register(principal.id, input, principal.sessionId);
     response.set('Cache-Control', 'no-store');
     sendSuccess(request, response, {
       data: result.device,
@@ -31,5 +31,16 @@ export function createDeviceController(service: DeviceService) {
       message: 'Perangkat berhasil didaftarkan.',
     });
   };
-  return { list, register };
+  const revoke: RequestHandler = async (request, response) => {
+    const principal = response.locals.auth as AuthPrincipal;
+    const validated = response.locals.validated as ValidatedInput;
+    const params = validated.params as DeviceIdParams;
+    const result = await service.revoke(principal.id, params.id);
+    response.set('Cache-Control', 'no-store');
+    sendSuccess(request, response, {
+      data: result,
+      message: 'Perangkat dan sesi aktifnya berhasil dicabut.',
+    });
+  };
+  return { list, register, revoke };
 }

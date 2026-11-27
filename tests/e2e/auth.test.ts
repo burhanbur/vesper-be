@@ -293,4 +293,192 @@ describe('authentication API with Redis sessions', () => {
         .expect(422);
     });
   });
+
+  describe('POST /api/v1/auth/change-password', () => {
+    it('rejects wrong current password with 400 and keeps session alive', async () => {
+      const { app } = testApp();
+      const tokens = await login(app);
+
+      const response = await request(app)
+        .post('/api/v1/auth/change-password')
+        .set('Authorization', `Bearer ${tokens.access_token}`)
+        .send({
+          current_password: 'wrong-password',
+          new_password: 'password-baru-kuat',
+        })
+        .expect(400);
+
+      expect(response.body.message).toBe('Kata sandi saat ini tidak sesuai.');
+
+      // Current session must remain active
+      await request(app)
+        .get('/api/v1/auth/me')
+        .set('Authorization', `Bearer ${tokens.access_token}`)
+        .expect(200);
+    });
+
+    it('rejects unchanged password with 422', async () => {
+      const { app } = testApp();
+      const tokens = await login(app);
+
+      const response = await request(app)
+        .post('/api/v1/auth/change-password')
+        .set('Authorization', `Bearer ${tokens.access_token}`)
+        .send({
+          current_password: 'password-kuat',
+          new_password: 'password-kuat',
+        })
+        .expect(422);
+
+      expect(response.body.message).toBe(
+        'Kata sandi baru harus berbeda dari kata sandi saat ini.',
+      );
+    });
+
+    it('updates password and revokes all other active sessions while preserving current session', async () => {
+      const { app } = testApp();
+      const currentSession = await login(app);
+      const otherSession = await login(app);
+
+      const response = await request(app)
+        .post('/api/v1/auth/change-password')
+        .set('Authorization', `Bearer ${currentSession.access_token}`)
+        .send({
+          current_password: 'password-kuat',
+          new_password: 'password-baru-aman',
+        })
+        .expect(200);
+
+      expect(response.body.data).toEqual({ revoked_other_sessions: 1 });
+
+      // Current session stays valid; other session is immediately revoked
+      await request(app)
+        .get('/api/v1/auth/me')
+        .set('Authorization', `Bearer ${currentSession.access_token}`)
+        .expect(200);
+      await request(app)
+        .get('/api/v1/auth/me')
+        .set('Authorization', `Bearer ${otherSession.access_token}`)
+        .expect(401);
+
+      // Old password fails; new password succeeds
+      await request(app)
+        .post('/api/v1/auth/login')
+        .send({ email: 'budi@example.com', password: 'password-kuat' })
+        .expect(401);
+      await request(app)
+        .post('/api/v1/auth/login')
+        .send({ email: 'budi@example.com', password: 'password-baru-aman' })
+        .expect(200);
+    });
+  });
+
+  describe('DELETE /api/v1/devices/:id session linking and revocation', () => {
+    it('links registered device to session and revokes that device session on DELETE', async () => {
+      const storedDevices = new Map<
+        string,
+        {
+          id: string;
+          userId: string;
+          name: string;
+          platform: string;
+          appVersion: string;
+          lastSyncVersion: bigint;
+          lastSyncAt: Date | null;
+          lastSeenAt: Date | null;
+          createdAt: Date;
+          updatedAt: Date;
+        }
+      >();
+      const repository = new FakeAuthRepository();
+      repository.addUser({
+        id: USER_ID,
+        name: 'Budi Santoso',
+        username: 'budi',
+        email: 'budi@example.com',
+        passwordHash,
+        status: 'ACTIVE',
+        deletedAt: null,
+        roles: ['User'],
+      });
+      const sessionStore = new FakeAuthSessionStore();
+      const app = createApp({
+        userRepository: new FakeUserRepository(),
+        authRepository: repository,
+        authSessionStore: sessionStore,
+        authorizationRepository: new FakeAuthorizationRepository(),
+        deviceRepository: {
+          async list(userId) {
+            const items = [...storedDevices.values()].filter((d) => d.userId === userId);
+            return { items, total: items.length };
+          },
+          async register(userId, id, input) {
+            const now = new Date();
+            const existed = storedDevices.has(id);
+            const record = {
+              id,
+              userId,
+              name: input.name,
+              platform: input.platform,
+              appVersion: input.app_version,
+              lastSyncVersion: 0n,
+              lastSyncAt: null,
+              lastSeenAt: now,
+              createdAt: storedDevices.get(id)?.createdAt ?? now,
+              updatedAt: now,
+            };
+            storedDevices.set(id, record);
+            return { device: record, created: !existed };
+          },
+          async delete(userId, id) {
+            const existing = storedDevices.get(id);
+            if (existing?.userId !== userId) {
+              throw new Error('not found');
+            }
+            storedDevices.delete(id);
+          },
+        },
+        health: {
+          checkDatabase: async () => undefined,
+          checkRedis: async () => undefined,
+          isShuttingDown: () => false,
+        },
+      });
+
+      const phoneSession = await login(app);
+      const laptopSession = await login(app);
+      const phoneId = '019a0000-0000-7000-8000-000000000011';
+      const laptopId = '019a0000-0000-7000-8000-000000000012';
+
+      await request(app)
+        .post('/api/v1/devices')
+        .set('Authorization', `Bearer ${phoneSession.access_token}`)
+        .send({ id: phoneId, name: 'Pixel 9', platform: 'Android', app_version: '1.0.0' })
+        .expect(201);
+      await request(app)
+        .post('/api/v1/devices')
+        .set('Authorization', `Bearer ${laptopSession.access_token}`)
+        .send({ id: laptopId, name: 'Chrome • macOS', platform: 'Web', app_version: '1.0.0' })
+        .expect(201);
+
+      // Laptop revokes Phone
+      const revokeRes = await request(app)
+        .delete(`/api/v1/devices/${phoneId}`)
+        .set('Authorization', `Bearer ${laptopSession.access_token}`)
+        .expect(200);
+
+      expect(revokeRes.body.data).toEqual({ id: phoneId, revoked_sessions: 1 });
+      expect(storedDevices.has(phoneId)).toBe(false);
+
+      // Phone session is immediately dead, laptop session remains active
+      await request(app)
+        .get('/api/v1/auth/me')
+        .set('Authorization', `Bearer ${phoneSession.access_token}`)
+        .expect(401);
+      await request(app)
+        .get('/api/v1/auth/me')
+        .set('Authorization', `Bearer ${laptopSession.access_token}`)
+        .expect(200);
+    });
+  });
 });

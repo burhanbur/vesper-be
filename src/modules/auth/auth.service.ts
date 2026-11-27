@@ -4,9 +4,13 @@ import { generateId } from '../../common/utils/id.js';
 import type { AppConfig } from '../../config/env.js';
 import type { AuthUserRepository } from './auth-user.repository.js';
 import { digestToken } from './auth.crypto.js';
-import type { LoginInput, RegisterInput } from './auth.schema.js';
+import type { ChangePasswordInput, LoginInput, RegisterInput } from './auth.schema.js';
 import type { AuthSessionStore } from './auth-session.store.js';
 import type { AccessClaims, RefreshClaims } from './auth-token.service.js';
+import {
+  emitNotification,
+  type NotificationRepository,
+} from '../notifications/notification.repository.js';
 import {
   toAuthUserDto,
   type AuthPrincipal,
@@ -41,6 +45,7 @@ type AuthServiceDependencies = {
   sessionStore: AuthSessionStore;
   tokenService: AuthTokenProvider;
   options: AuthServiceOptions;
+  notificationRepository?: NotificationRepository;
   now?: () => Date;
   verifyPassword?: (hash: string, password: string) => Promise<boolean>;
 };
@@ -178,6 +183,50 @@ export class AuthService {
       sessionId: claims.sid,
       accessTokenDigest: digestToken(accessToken),
     });
+  }
+
+  async changePassword(
+    principal: AuthPrincipal,
+    input: ChangePasswordInput,
+  ): Promise<{ revokedOtherSessions: number }> {
+    const user = await this.dependencies.repository.findActiveUserById(principal.id);
+    if (!user) throw unauthenticated();
+
+    const isCurrentValid = await this.verifyPassword(user.passwordHash, input.current_password);
+    if (!isCurrentValid) {
+      throw new AppError({
+        statusCode: 400,
+        code: 'INVALID_CURRENT_PASSWORD',
+        message: 'Kata sandi saat ini tidak sesuai.',
+      });
+    }
+
+    if (input.new_password === input.current_password) {
+      throw new AppError({
+        statusCode: 422,
+        code: 'PASSWORD_UNCHANGED',
+        message: 'Kata sandi baru harus berbeda dari kata sandi saat ini.',
+      });
+    }
+
+    const nextHash = await argon2.hash(input.new_password, { type: argon2.argon2id });
+    await this.dependencies.repository.updatePasswordHash(user.id, nextHash);
+    const revokedOtherSessions = await this.dependencies.sessionStore.revokeOtherSessions(
+      user.id,
+      principal.sessionId,
+    );
+    await emitNotification(this.dependencies.notificationRepository, {
+      userId: user.id,
+      type: 'warning',
+      title: 'Kata sandi diubah',
+      body:
+        revokedOtherSessions > 0
+          ? `Kata sandi akun Anda berhasil diubah dan ${revokedOtherSessions} sesi perangkat lain telah dicabut.`
+          : 'Kata sandi akun Anda berhasil diubah.',
+      metadata: { resource_type: 'auth', revoked_other_sessions: revokedOtherSessions },
+    });
+
+    return { revokedOtherSessions };
   }
 
   private async issueTokens(

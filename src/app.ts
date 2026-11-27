@@ -221,12 +221,17 @@ export function createApp(dependencies: AppDependencies = defaultDependencies())
     dependencies.authRepository,
     dependencies.authSessionStore,
     config,
+    dependencies.notificationRepository,
   );
   app.use('/api/v1/auth', createAuthRouter(authService, config));
   if (dependencies.collaborationRepository) {
     app.use(
       '/api/v1/groups',
-      createCollaborationRouter(dependencies.collaborationRepository, authService),
+      createCollaborationRouter(
+        dependencies.collaborationRepository,
+        authService,
+        dependencies.notificationRepository,
+      ),
     );
   }
   if (dependencies.netWorthRepository) {
@@ -269,7 +274,15 @@ export function createApp(dependencies: AppDependencies = defaultDependencies())
     app.use('/api/v1/me', createProfileRouter(dependencies.profileRepository, authService));
   }
   if (dependencies.deviceRepository) {
-    app.use('/api/v1/devices', createDeviceRouter(dependencies.deviceRepository, authService));
+    app.use(
+      '/api/v1/devices',
+      createDeviceRouter(
+        dependencies.deviceRepository,
+        authService,
+        dependencies.authSessionStore,
+        dependencies.notificationRepository,
+      ),
+    );
   }
   if (dependencies.accountTypeRepository) {
     app.use(
@@ -312,7 +325,14 @@ export function createApp(dependencies: AppDependencies = defaultDependencies())
   }
 
   if (dependencies.groupRepository) {
-    app.use('/api/v1/groups', createGroupRouter(dependencies.groupRepository, authService));
+    app.use(
+      '/api/v1/groups',
+      createGroupRouter(
+        dependencies.groupRepository,
+        authService,
+        dependencies.notificationRepository,
+      ),
+    );
   }
   if (dependencies.pocketRepository) {
     app.use('/api/v1/groups', createPocketRouter(dependencies.pocketRepository, authService));

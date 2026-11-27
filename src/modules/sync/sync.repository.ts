@@ -271,71 +271,156 @@ export class SyncRepository extends InvestmentRecoveryRepository {
     page: { entityType: string; entityId: string }[],
   ): Promise<Map<string, SyncData | null>> {
     const result = new Map<string, SyncData | null>();
-    for (const type of [
-      'accounts',
-      'transactions',
-      'investment_transactions',
-      'obligations',
-      'obligation_events',
-    ] as const) {
-      const ids = [
-        ...new Set(
-          page.filter((event) => event.entityType === type).map((event) => event.entityId),
-        ),
-      ];
-      if (!ids.length) continue;
-      // Apply exactly the point-read authorization policy to every batch. A
-      // missing/deleted/revoked row stays absent and is emitted as a tombstone.
-      if (type === 'accounts') {
-        const rows = await tx.account.findMany({
-          where: { id: { in: ids }, ...accessibleAccount(userId) },
-        });
-        for (const row of rows) result.set(`${type}:${row.id}`, toAccountDto(row));
-      } else if (type === 'transactions') {
-        const rows = await tx.transaction.findMany({
-          where: { id: { in: ids }, deletedAt: null, account: accessibleAccount(userId) },
-        });
-        for (const row of rows) result.set(`${type}:${row.id}`, toTransactionDto(row));
-      } else if (type === 'investment_transactions') {
-        const rows = await tx.investmentTransaction.findMany({
-          where: { id: { in: ids }, deletedAt: null, account: accessibleAccount(userId) },
-        });
-        for (const row of rows) result.set(`${type}:${row.id}`, toInvestmentDto(row));
-      } else if (type === 'obligations') {
-        const rows = await tx.obligation.findMany({
-          where: {
-            id: { in: ids },
-            userId,
-            deletedAt: null,
-            user: { status: 'ACTIVE', deletedAt: null },
-          },
-        });
-        for (const row of rows) result.set(`${type}:${row.id}`, toObligationDto(row));
-      } else {
-        const rows = await tx.obligationEvent.findMany({
-          where: { id: { in: ids }, userId, user: { status: 'ACTIVE', deletedAt: null } },
-        });
-        for (const row of rows) result.set(`${type}:${row.id}`, toObligationEventDto(row));
+    const idsByType = new Map<string, string[]>();
+    for (const event of page) {
+      let bucket = idsByType.get(event.entityType);
+      if (!bucket) {
+        bucket = [];
+        idsByType.set(event.entityType, bucket);
+      }
+      if (!bucket.includes(event.entityId)) {
+        bucket.push(event.entityId);
       }
     }
-    for (const event of page) {
-      if (
-        [
-          'accounts',
-          'transactions',
-          'investment_transactions',
-          'obligations',
-          'obligation_events',
-        ].includes(event.entityType)
-      )
-        continue;
-      const key = `${event.entityType}:${event.entityId}`;
-      if (!result.has(key)) {
-        // Caller validates the persisted entity type before invoking this helper.
-        result.set(
-          key,
-          await this.data(tx, userId, event.entityType as SyncEntity, event.entityId),
-        );
+
+    const activeUser = { status: 'ACTIVE' as const, deletedAt: null };
+
+    for (const [type, ids] of idsByType.entries()) {
+      if (!ids.length) continue;
+      // Apply the exact point-read authorization policy to every batch. Missing,
+      // deleted, or revoked rows remain absent and are emitted as tombstones.
+      switch (type) {
+        case 'accounts': {
+          const rows = await tx.account.findMany({
+            where: { id: { in: ids }, ...accessibleAccount(userId) },
+          });
+          for (const row of rows) result.set(`${type}:${row.id}`, toAccountDto(row));
+          break;
+        }
+        case 'transactions': {
+          const rows = await tx.transaction.findMany({
+            where: { id: { in: ids }, deletedAt: null, account: accessibleAccount(userId) },
+          });
+          for (const row of rows) result.set(`${type}:${row.id}`, toTransactionDto(row));
+          break;
+        }
+        case 'investment_transactions': {
+          const rows = await tx.investmentTransaction.findMany({
+            where: { id: { in: ids }, deletedAt: null, account: accessibleAccount(userId) },
+          });
+          for (const row of rows) result.set(`${type}:${row.id}`, toInvestmentDto(row));
+          break;
+        }
+        case 'obligations': {
+          const rows = await tx.obligation.findMany({
+            where: { id: { in: ids }, userId, deletedAt: null, user: activeUser },
+          });
+          for (const row of rows) result.set(`${type}:${row.id}`, toObligationDto(row));
+          break;
+        }
+        case 'obligation_events': {
+          const rows = await tx.obligationEvent.findMany({
+            where: { id: { in: ids }, userId, user: activeUser },
+          });
+          for (const row of rows) result.set(`${type}:${row.id}`, toObligationEventDto(row));
+          break;
+        }
+        case 'bill_schedules': {
+          const rows = await tx.billSchedule.findMany({
+            where: { id: { in: ids }, userId, deletedAt: null, user: activeUser },
+          });
+          for (const row of rows) result.set(`${type}:${row.id}`, toBillDto(row));
+          break;
+        }
+        case 'bill_occurrences': {
+          const rows = await tx.billOccurrence.findMany({
+            where: { id: { in: ids }, userId, user: activeUser },
+            include: { bill: true, transaction: true, obligationEvent: true },
+          });
+          for (const row of rows) result.set(`${type}:${row.id}`, toBillOccurrenceDto(row));
+          break;
+        }
+        case 'emergency_plans': {
+          const rows = await tx.emergencyPlan.findMany({
+            where: { id: { in: ids }, userId, deletedAt: null, user: activeUser },
+          });
+          for (const row of rows) result.set(`${type}:${row.id}`, toEmergencyPlanDto(row));
+          break;
+        }
+        case 'goals': {
+          const rows = await tx.goal.findMany({
+            where: { id: { in: ids }, ...goalAccess(userId), deletedAt: null },
+          });
+          for (const row of rows) result.set(`${type}:${row.id}`, toGoalDto(row));
+          break;
+        }
+        case 'goal_allocations': {
+          const rows = await allocationDtos(tx, userId, ids, false);
+          for (const row of rows) result.set(`${type}:${row.id}`, row);
+          break;
+        }
+        case 'user_profiles': {
+          if (ids.includes(userId)) {
+            const record = await tx.userProfile.findUnique({ where: { userId } });
+            if (record && !record.deletedAt) {
+              result.set(`${type}:${userId}`, toProfileDto(record));
+            }
+          }
+          break;
+        }
+        case 'categories': {
+          const rows = await tx.category.findMany({
+            where: { id: { in: ids }, deletedAt: null },
+          });
+          const foreignOwners = [
+            ...new Set(rows.filter((r) => r.userId !== userId).map((r) => r.userId)),
+          ];
+          const readableOwners = new Set<string>();
+          if (foreignOwners.length > 0) {
+            const shared = await tx.account.findMany({
+              where: {
+                AND: [accessibleAccount(userId), { userId: { in: foreignOwners } }],
+              },
+              select: { userId: true },
+              distinct: ['userId'],
+            });
+            for (const row of shared) readableOwners.add(row.userId);
+          }
+          for (const row of rows) {
+            if (row.userId === userId || readableOwners.has(row.userId)) {
+              result.set(`${type}:${row.id}`, toCategoryDto(row));
+            }
+          }
+          break;
+        }
+        case 'account_types': {
+          const rows = await tx.accountType.findMany({
+            where: { id: { in: ids }, deletedAt: null },
+          });
+          const foreignTypeIds = rows.filter((r) => r.userId !== userId).map((r) => r.id);
+          const readablePairs = new Set<string>();
+          if (foreignTypeIds.length > 0) {
+            const shared = await tx.account.findMany({
+              where: {
+                AND: [accessibleAccount(userId), { accountTypeId: { in: foreignTypeIds } }],
+              },
+              select: { userId: true, accountTypeId: true },
+            });
+            for (const row of shared) readablePairs.add(`${row.userId}:${row.accountTypeId}`);
+          }
+          for (const row of rows) {
+            if (row.userId === userId || readablePairs.has(`${row.userId}:${row.id}`)) {
+              result.set(`${type}:${row.id}`, toAccountTypeDto(row));
+            }
+          }
+          break;
+        }
+        default: {
+          for (const id of ids) {
+            result.set(`${type}:${id}`, await this.data(tx, userId, type as SyncEntity, id));
+          }
+          break;
+        }
       }
     }
     return result;

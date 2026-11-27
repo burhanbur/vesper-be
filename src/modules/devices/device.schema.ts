@@ -16,6 +16,15 @@ export const ListDevicesQuerySchema = z.strictObject({
   sort: z.enum(['created_at', '-created_at']).default('-created_at'),
 });
 
+export const DeviceIdParamsSchema = z.strictObject({
+  id: z.uuid(),
+});
+
+export const RevokeDeviceDtoSchema = z.strictObject({
+  id: z.uuid(),
+  revoked_sessions: z.number().int().min(0),
+});
+
 export const DeviceDtoSchema = z.strictObject({
   id: z.uuid(),
   user_id: z.uuid(),
@@ -34,4 +43,6 @@ export const DeviceDtoSchema = z.strictObject({
 
 export type RegisterDeviceInput = z.infer<typeof RegisterDeviceSchema>;
 export type ListDevicesQuery = z.infer<typeof ListDevicesQuerySchema>;
+export type DeviceIdParams = z.infer<typeof DeviceIdParamsSchema>;
 export type DeviceDto = z.infer<typeof DeviceDtoSchema>;
+export type RevokeDeviceDto = z.infer<typeof RevokeDeviceDtoSchema>;

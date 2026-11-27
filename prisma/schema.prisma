@@ -376,6 +376,8 @@ model Category {
   userId        String                 @map("user_id") @db.Uuid
   type          CategoryType
   name          String                 @db.VarChar(120)
+  icon          String?                @db.VarChar(64)
+  color         String?                @db.VarChar(16)
   transactions  Transaction[]
   budgets       Budget[]
   groupMappings MappingGroupCategory[]

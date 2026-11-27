@@ -13,6 +13,8 @@ export function toCategoryDto(record: CategoryRecord): CategoryDto {
     user_id: record.userId,
     name: record.name,
     type: record.type,
+    icon: record.icon,
+    color: record.color,
     version: record.version.toString(),
     created_at: record.createdAt.toISOString(),
     updated_at: record.updatedAt.toISOString(),

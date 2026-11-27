@@ -19,6 +19,8 @@ const example = {
   user_id: '019a4fff-7000-7000-8000-000000000002',
   name: 'Makanan',
   type: 'EXPENSE',
+  icon: 'restaurant',
+  color: '#0D9488',
   version: '1',
   created_at: '2026-10-04T10:00:00.000Z',
   updated_at: '2026-10-04T10:00:00.000Z',

@@ -26,4 +26,7 @@ export interface AuthSessionStore {
     accessTokenDigest: string;
   }): Promise<boolean>;
   revokeSession(userId: string, sessionId: string): Promise<void>;
+  linkSessionToDevice(userId: string, sessionId: string, deviceId: string): Promise<void>;
+  revokeDeviceSessions(userId: string, deviceId: string): Promise<number>;
+  revokeOtherSessions(userId: string, exceptSessionId: string): Promise<number>;
 }

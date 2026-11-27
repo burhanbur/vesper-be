@@ -1,7 +1,12 @@
 import type { Transfer } from '../../generated/prisma/client.js';
 import type { TransferDto } from './transfer.schema.js';
 
-export type TransferRecord = Transfer & { fromTransactionId: string; toTransactionId: string };
+export type TransferRecord = Transfer & {
+  fromTransactionId: string;
+  toTransactionId: string;
+  fee?: string;
+  feeTransactionId?: string | null;
+};
 export function toTransferDto(record: TransferRecord): TransferDto {
   return {
     id: record.id,
@@ -10,6 +15,12 @@ export function toTransferDto(record: TransferRecord): TransferDto {
     from_transaction_id: record.fromTransactionId,
     to_transaction_id: record.toTransactionId,
     amount: record.amount.toFixed(2),
+    ...(record.feeTransactionId
+      ? {
+          fee: record.fee,
+          fee_transaction_id: record.feeTransactionId,
+        }
+      : {}),
     transacted_at: record.transactedAt.toISOString(),
     description: record.description,
     version: record.version.toString(),

@@ -110,10 +110,12 @@ describe('gross asset allocation', () => {
     const r = consolidateAllocation(s, at);
     expect(r).toMatchObject({ status: 'partial', known_assets: '110.00', total_assets: null });
     expect(r.classes.every((c) => c.weight_percent === null)).toBe(true);
+    expect(r.classes.find((c) => c.asset_class === 'CASH')?.known_weight_percent).toBe('100.00');
     expect(r.instruments[0]).toMatchObject({
       market_value: null,
       known_amount: '0.00',
       weight_percent: null,
+      known_weight_percent: '0.00',
       unavailable_reasons: ['price_missing'],
     });
   });

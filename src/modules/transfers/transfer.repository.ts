@@ -367,6 +367,68 @@ export class PrismaTransferRepository implements TransferRepository {
             message: 'Nominal transfer tidak valid.',
           });
         }
+        const fee = input.fee !== undefined ? new Prisma.Decimal(input.fee) : new Prisma.Decimal('0');
+        if (
+          !fee.isFinite() ||
+          fee.isNegative() ||
+          fee.decimalPlaces() > 2 ||
+          fee.greaterThan('999999999999999999.99')
+        ) {
+          throw new AppError({
+            statusCode: 422,
+            code: 'TRANSFER_FEE_INVALID',
+            message: 'Biaya admin transfer tidak valid.',
+          });
+        }
+        let feeCategoryId: string | null = null;
+        if (fee.greaterThan(0)) {
+          const sourceType = await tx.accountType.findFirst({
+            where: { id: from.accountTypeId, deletedAt: null },
+          });
+          const ownerId = sourceType?.userId ?? userId;
+          if (input.fee_category_id) {
+            const category = await tx.category.findFirst({
+              where: {
+                id: input.fee_category_id,
+                userId: ownerId,
+                type: 'EXPENSE',
+                deletedAt: null,
+              },
+            });
+            if (!category) {
+              throw new AppError({
+                statusCode: 422,
+                code: 'TRANSFER_FEE_CATEGORY_INVALID',
+                message: 'Kategori biaya admin tidak valid.',
+              });
+            }
+            feeCategoryId = category.id;
+          } else {
+            const existingCategory =
+              (await tx.category.findFirst({
+                where: { userId: ownerId, type: 'EXPENSE', name: 'Biaya Admin', deletedAt: null },
+              })) ??
+              (await tx.category.findFirst({
+                where: { userId: ownerId, type: 'EXPENSE', name: 'Lainnya', deletedAt: null },
+              }));
+            if (existingCategory) {
+              feeCategoryId = existingCategory.id;
+            } else {
+              const createdCategory = await tx.category.create({
+                data: {
+                  id: generateId(),
+                  userId: ownerId,
+                  name: 'Biaya Admin',
+                  type: 'EXPENSE',
+                  icon: 'receipt',
+                  color: '#64748B',
+                  version: 1n,
+                },
+              });
+              feeCategoryId = createdCategory.id;
+            }
+          }
+        }
         if (ledgerIds) {
           const existing = await tx.transfer.findUnique({
             where: { id },
@@ -432,6 +494,7 @@ export class PrismaTransferRepository implements TransferRepository {
         });
         const fromTransactionId = ledgerIds?.from_transaction_id ?? generateId();
         const toTransactionId = ledgerIds?.to_transaction_id ?? generateId();
+        const feeTransactionId = fee.greaterThan(0) ? generateId() : null;
         await tx.transaction.createMany({
           data: [
             {
@@ -452,10 +515,33 @@ export class PrismaTransferRepository implements TransferRepository {
               type: 'TRANSFER',
               amount,
             },
+            ...(feeTransactionId && feeCategoryId
+              ? [
+                  {
+                    ...shared,
+                    id: feeTransactionId,
+                    accountId: from.id,
+                    categoryId: feeCategoryId,
+                    transferId: null,
+                    type: 'EXPENSE' as const,
+                    amount: fee,
+                    description: input.description
+                      ? `Biaya admin: ${input.description}`
+                      : 'Biaya admin transfer',
+                  },
+                ]
+              : []),
           ],
         });
         await recomputeLedgerBalances(tx, accounts);
-        return { ...transfer, fromTransactionId, toTransactionId };
+        return {
+          ...transfer,
+          fromTransactionId,
+          toTransactionId,
+          ...(feeTransactionId
+            ? { fee: fee.toFixed(2), feeTransactionId }
+            : {}),
+        };
       },
       { isolationLevel: 'ReadCommitted' },
     );

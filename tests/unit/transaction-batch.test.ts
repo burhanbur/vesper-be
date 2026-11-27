@@ -6,6 +6,7 @@ import { registerTransactionOpenApi } from '../../src/modules/transactions/trans
 import {
   BatchCreateTransactionsSchema,
   CreateTransactionSchema,
+  ListTransactionsQuerySchema,
 } from '../../src/modules/transactions/transaction.schema.js';
 import { PushItemSchema } from '../../src/modules/sync/sync.schema.js';
 
@@ -264,5 +265,29 @@ describe('transaction datetime validation', () => {
         payload: { ...item, transacted_at },
       }).success,
     ).toBe(true);
+  });
+});
+
+describe('transaction list search query', () => {
+  it('validates optional search param and passes case-insensitive OR filter to Prisma', async () => {
+    const parsed = ListTransactionsQuerySchema.parse({ search: '  kopi susu  ' });
+    expect(parsed.search).toBe('kopi susu');
+    expect(ListTransactionsQuerySchema.safeParse({ search: '   ' }).success).toBe(false);
+
+    const findMany = vi.fn().mockResolvedValue([]);
+    const count = vi.fn().mockResolvedValue(0);
+    const client = {
+      transaction: { findMany, count },
+      $transaction: vi.fn(async (ops: Promise<unknown>[]) => Promise.all(ops)),
+    } as unknown as PrismaClient;
+    const repo = new PrismaTransactionRepository(client);
+    await repo.list(actor, parsed);
+
+    const call = findMany.mock.calls[0]?.[0] as { where?: { OR?: unknown[] } } | undefined;
+    expect(call?.where?.OR).toEqual([
+      { description: { contains: 'kopi susu', mode: 'insensitive' } },
+      { category: { name: { contains: 'kopi susu', mode: 'insensitive' } } },
+      { account: { name: { contains: 'kopi susu', mode: 'insensitive' } } },
+    ]);
   });
 });

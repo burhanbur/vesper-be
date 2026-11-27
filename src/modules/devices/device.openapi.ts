@@ -4,7 +4,13 @@ import {
   ErrorResponseSchema,
 } from '../../common/contracts/api-response.schema.js';
 import { z } from '../../common/openapi/zod.js';
-import { DeviceDtoSchema, ListDevicesQuerySchema, RegisterDeviceSchema } from './device.schema.js';
+import {
+  DeviceDtoSchema,
+  DeviceIdParamsSchema,
+  ListDevicesQuerySchema,
+  RegisterDeviceSchema,
+  RevokeDeviceDtoSchema,
+} from './device.schema.js';
 
 export function registerDeviceOpenApi(registry: OpenAPIRegistry): void {
   const deviceSchema = registry.register(
@@ -116,6 +122,38 @@ export function registerDeviceOpenApi(registry: OpenAPIRegistry): void {
       201: {
         description: 'New device registered.',
         content: { 'application/json': { schema: deviceSchema, example } },
+      },
+    },
+  });
+  const revokeSchema = registry.register(
+    'RevokeDeviceResponse',
+    createSuccessResponseSchema(RevokeDeviceDtoSchema),
+  );
+  registry.registerPath({
+    method: 'delete',
+    path: '/api/v1/devices/{id}',
+    operationId: 'revokeMyDevice',
+    tags: ['Devices'],
+    security: [{ bearerAuth: [] }],
+    summary: 'Revoke a registered device and its active sessions',
+    description:
+      'Removes the owned device registration and immediately revokes all Redis authentication sessions linked to that device.',
+    request: { params: DeviceIdParamsSchema },
+    responses: {
+      ...errors,
+      404: error('Device not found for the authenticated user.'),
+      200: {
+        description: 'Device removed and linked sessions revoked.',
+        content: {
+          'application/json': {
+            schema: revokeSchema,
+            example: {
+              ...example,
+              message: 'Perangkat dan sesi aktifnya berhasil dicabut.',
+              data: { id: device.id, revoked_sessions: 1 },
+            },
+          },
+        },
       },
     },
   });

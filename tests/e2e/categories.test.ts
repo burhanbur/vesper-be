@@ -150,4 +150,40 @@ describe('Categories E2E', () => {
       .expect(200);
     expect(listRes.body.data).toHaveLength(0);
   });
+
+  it('persists and updates optional icon and hex color', async () => {
+    const { app } = testApp();
+    const token = await loginUser(app);
+
+    const created = await request(app)
+      .post('/api/v1/categories')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Kopi', type: 'EXPENSE', icon: 'local_cafe', color: '#D97706' })
+      .expect(201);
+
+    expect(created.body.data).toMatchObject({
+      name: 'Kopi',
+      icon: 'local_cafe',
+      color: '#D97706',
+    });
+
+    const id = created.body.data.id as string;
+    const updated = await request(app)
+      .patch(`/api/v1/categories/${id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ version: '1', icon: 'restaurant', color: '#0D9488' })
+      .expect(200);
+
+    expect(updated.body.data).toMatchObject({
+      icon: 'restaurant',
+      color: '#0D9488',
+      version: '2',
+    });
+
+    await request(app)
+      .patch(`/api/v1/categories/${id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ version: '2', color: 'not-a-hex' })
+      .expect(422);
+  });
 });

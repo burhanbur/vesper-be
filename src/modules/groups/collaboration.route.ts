@@ -5,6 +5,10 @@ import { sendSuccess } from '../../common/http/api-response.js';
 import { createRequireAuthentication } from '../auth/auth.middleware.js';
 import type { AuthService } from '../auth/auth.service.js';
 import type { AuthPrincipal } from '../auth/auth.types.js';
+import {
+  emitNotification,
+  type NotificationRepository,
+} from '../notifications/notification.repository.js';
 import type { CollaborationRepository } from './collaboration.repository.js';
 import { GroupParamsSchema, GroupPageSchema, GroupReportQuerySchema } from './group.schema.js';
 
@@ -39,7 +43,11 @@ export const CollaborationDtoSchema = z.strictObject({
   ),
 });
 
-export function createCollaborationRouter(repository: CollaborationRepository, auth: AuthService) {
+export function createCollaborationRouter(
+  repository: CollaborationRepository,
+  auth: AuthService,
+  notificationRepository?: NotificationRepository,
+) {
   const router = Router();
   router.use(createRequireAuthentication(auth));
   router.use((_req, res, next) => {
@@ -66,13 +74,25 @@ export function createCollaborationRouter(repository: CollaborationRepository, a
     '/:id/membership',
     validateRequest({ params: GroupParamsSchema, body: MembershipActionSchema }),
     async (req, res) => {
+      const actorId = (res.locals.auth as AuthPrincipal).id;
+      const groupId = GroupParamsSchema.parse(req.params).id;
       const { user_id, action } = MembershipActionSchema.parse(req.body);
-      await repository.manage(
-        (res.locals.auth as AuthPrincipal).id,
-        GroupParamsSchema.parse(req.params).id,
-        user_id,
-        action,
-      );
+      await repository.manage(actorId, groupId, user_id, action);
+      if (user_id !== actorId) {
+        await emitNotification(notificationRepository, {
+          userId: user_id,
+          type: action === 'REMOVE' ? 'warning' : 'info',
+          title:
+            action === 'TRANSFER_OWNER'
+              ? 'Kepemilikan grup dialihkan'
+              : 'Keanggotaan grup berakhir',
+          body:
+            action === 'TRANSFER_OWNER'
+              ? 'Anda kini menjadi pemilik grup. Anda dapat mengelola anggota dan kategori grup.'
+              : 'Anda telah dikeluarkan dari grup oleh pemilik grup. Data pribadi Anda tetap aman.',
+          metadata: { resource_type: 'group', group_id: groupId, action },
+        });
+      }
       sendSuccess(req, res, { data: null, message: 'Keanggotaan berhasil diperbarui.' });
     },
   );

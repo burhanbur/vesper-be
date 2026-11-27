@@ -9,19 +9,36 @@ export const CategoryVersionSchema = z
     'Versi di luar batas bigint.',
   )
   .describe('Positive PostgreSQL bigint version as a decimal string, never a JSON number.');
+export const CategoryIconSchema = z.string().trim().min(1).max(64).nullable();
+export const CategoryColorSchema = z
+  .string()
+  .trim()
+  .regex(/^#[0-9A-Fa-f]{6}$/, 'Warna harus menggunakan format hex #RRGGBB.')
+  .nullable();
 export const CreateCategorySchema = z.strictObject({
   name: z.string().trim().min(1).max(120),
   type: CategoryTypeSchema,
+  icon: CategoryIconSchema.optional(),
+  color: CategoryColorSchema.optional(),
 });
 export const UpdateCategorySchema = z
   .strictObject({
     version: CategoryVersionSchema,
     name: z.string().trim().min(1).max(120).optional(),
     type: CategoryTypeSchema.optional(),
+    icon: CategoryIconSchema.optional(),
+    color: CategoryColorSchema.optional(),
   })
-  .refine((input) => input.name !== undefined || input.type !== undefined, {
-    message: 'Minimal satu kolom perubahan wajib diisi.',
-  });
+  .refine(
+    (input) =>
+      input.name !== undefined ||
+      input.type !== undefined ||
+      input.icon !== undefined ||
+      input.color !== undefined,
+    {
+      message: 'Minimal satu kolom perubahan wajib diisi.',
+    },
+  );
 export const CategoryIdParamsSchema = z.strictObject({ id: z.uuid() });
 export const DeleteCategoryQuerySchema = z.strictObject({ version: CategoryVersionSchema });
 export const ListCategoriesQuerySchema = z.strictObject({
@@ -42,6 +59,8 @@ export const CategoryDtoSchema = z.strictObject({
   user_id: z.uuid(),
   name: z.string(),
   type: CategoryTypeSchema,
+  icon: CategoryIconSchema,
+  color: CategoryColorSchema,
   version: CategoryVersionSchema,
   created_at: z.iso.datetime(),
   updated_at: z.iso.datetime(),

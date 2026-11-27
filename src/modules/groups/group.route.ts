@@ -2,8 +2,11 @@ import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { sendError } from '../../common/http/api-response.js';
 import { validateRequest } from '../../common/middleware/validate.js';
+import { redis } from '../../infrastructure/cache/redis.js';
+import { RedisRateLimitStore } from '../../infrastructure/cache/redis-rate-limit.store.js';
 import { createRequireAuthentication } from '../auth/auth.middleware.js';
 import type { AuthService } from '../auth/auth.service.js';
+import type { NotificationRepository } from '../notifications/notification.repository.js';
 import { createGroupController } from './group.controller.js';
 import type { GroupRepository } from './group.repository.js';
 import { GroupService } from './group.service.js';
@@ -21,9 +24,13 @@ import {
   GroupReportQuerySchema,
 } from './group.schema.js';
 
-export function createGroupRouter(repository: GroupRepository, authService: AuthService): Router {
+export function createGroupRouter(
+  repository: GroupRepository,
+  authService: AuthService,
+  notificationRepository?: NotificationRepository,
+): Router {
   const router = Router();
-  const controller = createGroupController(new GroupService(repository));
+  const controller = createGroupController(new GroupService(repository, notificationRepository));
   router.use(createRequireAuthentication(authService));
   router.use((_request, response, next) => {
     response.set('Cache-Control', 'no-store');
@@ -34,6 +41,7 @@ export function createGroupRouter(repository: GroupRepository, authService: Auth
     limit: 10,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
+    store: new RedisRateLimitStore(redis, 'rl:group-join:'),
     handler: (request, response) =>
       sendError(request, response, {
         statusCode: 429,

@@ -115,4 +115,27 @@ describe('dashboard HTTP summary', () => {
       new Date('2024-02-29T17:00:00.000Z'),
     );
   });
+
+  it('honors custom timezone query parameter and rejects invalid timezone with 422', async () => {
+    const { app, summarize } = fixture();
+    const response = await request(app)
+      .get('/api/v1/dashboard/summary?period=daily&value=2026-10-15&timezone=Asia/Makassar')
+      .set('Authorization', 'Bearer test-session')
+      .expect(200);
+    expect(response.body.data).toMatchObject({
+      timezone: 'Asia/Makassar',
+      start_at: '2026-10-14T16:00:00.000Z',
+      end_at: '2026-10-15T16:00:00.000Z',
+    });
+    expect(summarize).toHaveBeenCalledExactlyOnceWith(
+      'authenticated-user',
+      new Date('2026-10-14T16:00:00.000Z'),
+      new Date('2026-10-15T16:00:00.000Z'),
+    );
+
+    await request(app)
+      .get('/api/v1/dashboard/summary?period=daily&value=2026-10-15&timezone=Not/Real')
+      .set('Authorization', 'Bearer test-session')
+      .expect(422);
+  });
 });

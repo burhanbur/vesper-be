@@ -7,6 +7,7 @@ import {
 import { z } from '../../common/openapi/zod.js';
 import {
   ListNotificationsQuerySchema,
+  MarkAllNotificationsReadResultSchema,
   MarkNotificationReadBodySchema,
   NotificationDtoSchema,
   NotificationIdParamsSchema,
@@ -147,6 +148,44 @@ export function registerNotificationOpenApi(registry: OpenAPIRegistry): void {
           },
         },
       },
+    },
+  });
+  const readAllResponse = registry.register(
+    'NotificationReadAllResponse',
+    createSuccessResponseSchema(MarkAllNotificationsReadResultSchema),
+  );
+  registry.registerPath({
+    method: 'post',
+    path: '/api/v1/notifications/read-all',
+    tags: ['Notifications'],
+    summary: 'Mark all own unread notifications as read',
+    description:
+      'Active authenticated owner only; marks every unread notification belonging to the caller as read in a single atomic update.',
+    operationId: 'markAllNotificationsRead',
+    security: [{ bearerAuth: [] }],
+    request: {
+      body: {
+        required: false,
+        content: { 'application/json': { schema: MarkNotificationReadBodySchema, example: {} } },
+      },
+    },
+    responses: {
+      200: {
+        description: 'Unread notifications marked as read.',
+        content: {
+          'application/json': {
+            schema: readAllResponse,
+            example: {
+              success: true,
+              message: 'Semua notifikasi berhasil ditandai sebagai dibaca.',
+              timestamp: '2026-10-04 10:00:00',
+              total_data: 1,
+              data: { marked_count: 3 },
+            },
+          },
+        },
+      },
+      ...errors,
     },
   });
 }

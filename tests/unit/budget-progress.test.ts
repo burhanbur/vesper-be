@@ -32,6 +32,8 @@ function mockBudgetRecord(overrides?: Partial<BudgetRecord>): BudgetRecord {
             userId,
             name: 'Food',
             type: 'EXPENSE',
+            icon: null,
+            color: null,
             version: 1n,
             createdAt: new Date('2026-01-01T00:00:00.000Z'),
             updatedAt: new Date('2026-01-01T00:00:00.000Z'),

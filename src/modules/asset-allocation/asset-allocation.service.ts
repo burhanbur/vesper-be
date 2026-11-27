@@ -103,8 +103,16 @@ export function consolidateAllocation(source: NetWorthSource, observed: Date): A
     complete && known.gt(0) && value !== null
       ? new Decimal(value).mul(100).div(known).toFixed(2, Decimal.ROUND_DOWN)
       : null;
-  for (const row of classes.values()) row.weight_percent = percentage(row.market_value);
-  for (const row of instruments.values()) row.weight_percent = percentage(row.market_value);
+  const knownPercentage = (value: string) =>
+    known.gt(0) ? new Decimal(value).mul(100).div(known).toFixed(2, Decimal.ROUND_DOWN) : null;
+  for (const row of classes.values()) {
+    row.weight_percent = percentage(row.market_value);
+    row.known_weight_percent = knownPercentage(row.known_amount);
+  }
+  for (const row of instruments.values()) {
+    row.weight_percent = percentage(row.market_value);
+    row.known_weight_percent = knownPercentage(row.known_amount);
+  }
   if (!complete) warnings.push('allocation_incomplete_percentages_unavailable');
   if (!known.gt(0)) warnings.push('no_positive_known_assets');
   if ([...instruments.values()].some((i) => i.stale)) warnings.push('stale_prices_provisional');

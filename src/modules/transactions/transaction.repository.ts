@@ -57,6 +57,15 @@ export class PrismaTransactionRepository implements TransactionRepository {
       ...(query.account_id === undefined ? {} : { accountId: query.account_id }),
       ...(query.category_id === undefined ? {} : { categoryId: query.category_id }),
       ...(query.type === undefined ? {} : { type: query.type }),
+      ...(query.search === undefined
+        ? {}
+        : {
+            OR: [
+              { description: { contains: query.search, mode: 'insensitive' } },
+              { category: { name: { contains: query.search, mode: 'insensitive' } } },
+              { account: { name: { contains: query.search, mode: 'insensitive' } } },
+            ],
+          }),
       ...(dates
         ? { transactedAt: { gte: new Date(dates[0] ?? ''), lte: new Date(dates[1] ?? '') } }
         : {}),

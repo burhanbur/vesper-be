@@ -30,6 +30,7 @@ export interface AuthUserRepository {
   findLoginUser(identifier: string): Promise<AuthUserRecord | null>;
   findActiveUserById(userId: string): Promise<AuthUserRecord | null>;
   createUser(data: CreateAuthUserRecord): Promise<AuthUserRecord>;
+  updatePasswordHash(userId: string, passwordHash: string): Promise<void>;
 }
 
 function toUser(row: AuthUserRow): AuthUserRecord {
@@ -128,5 +129,12 @@ export class PrismaAuthUserRepository implements AuthUserRepository {
     });
 
     return toUser(row);
+  }
+
+  async updatePasswordHash(userId: string, passwordHash: string): Promise<void> {
+    await this.client.user.update({
+      where: { id: userId },
+      data: { passwordHash },
+    });
   }
 }
