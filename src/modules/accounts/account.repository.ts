@@ -45,6 +45,7 @@ function assertVersion(record: AccountRecord, version: bigint): void {
 function editableData(input: UpdateAccountInput): Prisma.AccountUpdateInput {
   return {
     ...(input.credit_limit === undefined ? {} : { creditLimit: input.credit_limit }),
+    ...(input.asset_class === undefined ? {} : { assetClass: input.asset_class }),
     ...(input.name === undefined ? {} : { name: input.name }),
     ...(input.icon === undefined ? {} : { icon: input.icon }),
     ...(input.description === undefined ? {} : { description: input.description }),
@@ -214,6 +215,7 @@ export class PrismaAccountRepository implements AccountRepository {
           balance: '0',
           isCreditCard: input.is_credit_card,
           creditLimit: input.credit_limit,
+          assetClass: input.is_credit_card ? null : input.asset_class,
           version: 1n,
         },
       });
@@ -302,6 +304,7 @@ export class PrismaAccountRepository implements AccountRepository {
         data: {
           ...editableData(input),
           isCreditCard: isCard,
+          ...(isCard ? { assetClass: null } : {}),
           accountType: { connect: { id: typeId } },
           parent: parentId === null ? { disconnect: true } : { connect: { id: parentId } },
           ...(hasChildren ? { isIncludeTotal: false } : {}),

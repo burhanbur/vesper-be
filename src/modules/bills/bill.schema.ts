@@ -9,6 +9,7 @@ export const CreateBillSchema = z
     transaction_type: z.enum(['INCOME', 'EXPENSE']),
     amount_type: z.enum(['FIXED', 'ESTIMATED']),
     amount: GoalMoneySchema.refine((v) => /[1-9]/.test(v)),
+    admin_fee: GoalMoneySchema.default('0.00'),
     account_id: z.uuid(),
     category_id: z.uuid().nullable(),
     obligation_id: z.uuid().nullable(),
@@ -34,6 +35,7 @@ export const UpdateBillSchema = z.strictObject({
   active: z.boolean(),
   reminder_enabled: z.boolean(),
   reminder_days: z.number().int().min(0).max(30),
+  admin_fee: GoalMoneySchema.optional(),
 });
 export const BillCommandSchema = z
   .strictObject({
@@ -42,6 +44,8 @@ export const BillCommandSchema = z
     action: z.enum(['PAY', 'SKIP', 'REOPEN', 'LINK_TRANSACTION', 'LINK_OBLIGATION']),
     expected_version: z.string().regex(/^(0|[1-9]\d{0,18})$/),
     amount: GoalMoneySchema.nullable(),
+    admin_fee: GoalMoneySchema.nullable().optional(),
+    fee_ledger_id: z.uuid().nullable().optional(),
     record_id: z.uuid().nullable(),
     ledger_id: z.uuid(),
     transacted_at: z.iso.datetime({ offset: true }),

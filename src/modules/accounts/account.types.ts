@@ -14,6 +14,7 @@ export function toAccountDto(record: AccountRecord): AccountDto {
     balance: record.balance.toFixed(2),
     is_credit_card: record.isCreditCard,
     credit_limit: record.creditLimit?.toFixed(2) ?? null,
+    asset_class: (record.assetClass as AccountDto['asset_class']) ?? null,
     description: record.description,
     is_visible: record.isVisible,
     is_include_total: record.isIncludeTotal,

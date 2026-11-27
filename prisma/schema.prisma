@@ -323,6 +323,7 @@ model Account {
   balance                    Decimal                  @default(0) @db.Decimal(20, 2)
   isCreditCard               Boolean                  @default(false) @map("is_credit_card")
   creditLimit                Decimal?                 @map("credit_limit") @db.Decimal(20, 2)
+  assetClass                 String?                  @map("asset_class") @db.VarChar(24)
   description                String?                  @db.Text
   isVisible                  Boolean                  @default(true) @map("is_visible")
   isIncludeTotal             Boolean                  @default(true) @map("is_include_total")
@@ -778,6 +779,7 @@ model BillSchedule {
   transactionType  String           @map("transaction_type") @db.VarChar(16)
   amountType       String           @map("amount_type") @db.VarChar(16)
   amount           Decimal          @db.Decimal(20, 2)
+  adminFee         Decimal          @default(0) @map("admin_fee") @db.Decimal(20, 2)
   accountId        String           @map("account_id") @db.Uuid
   categoryId       String?          @map("category_id") @db.Uuid
   obligationId     String?          @map("obligation_id") @db.Uuid

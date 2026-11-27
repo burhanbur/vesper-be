@@ -58,6 +58,7 @@ export class PrismaNetWorthRepository {
             id: true,
             balance: true,
             isCreditCard: true,
+            assetClass: true,
             isIncludeTotal: true,
             accountType: { select: { category: true } },
             children: { where: { deletedAt: null }, select: { id: true }, take: 1 },
@@ -120,8 +121,10 @@ export class PrismaNetWorthRepository {
 }
 type CurrentSource = Awaited<ReturnType<PrismaNetWorthRepository['read']>>;
 // Optional only for legacy source adapters; absence must keep the result partial.
+type SourceAccount = CurrentSource['accounts'][number];
 type SourceInstrument = CurrentSource['instruments'][number];
-export type NetWorthSource = Omit<CurrentSource, 'obligations' | 'instruments'> & {
+export type NetWorthSource = Omit<CurrentSource, 'accounts' | 'obligations' | 'instruments'> & {
+  accounts: (Omit<SourceAccount, 'assetClass'> & Partial<Pick<SourceAccount, 'assetClass'>>)[];
   obligations?: CurrentSource['obligations'];
   instruments: (Omit<SourceInstrument, 'code' | 'name' | 'type'> &
     Partial<Pick<SourceInstrument, 'code' | 'name' | 'type'>>)[];

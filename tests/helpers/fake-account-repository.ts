@@ -77,6 +77,7 @@ export class FakeAccountRepository implements AccountRepository {
       balance: new Prisma.Decimal('0.00'),
       isCreditCard: input.is_credit_card,
       creditLimit: input.credit_limit === null ? null : new Prisma.Decimal(input.credit_limit),
+      assetClass: input.is_credit_card ? null : (input.asset_class ?? null),
       version: 1n,
       createdAt: now,
       updatedAt: now,
@@ -146,6 +147,7 @@ export class FakeAccountRepository implements AccountRepository {
 
     if (input.name !== undefined) record.name = input.name;
     if (input.icon !== undefined) record.icon = input.icon;
+    if (input.asset_class !== undefined) record.assetClass = input.asset_class;
     if (input.description !== undefined) record.description = input.description;
     if (input.is_visible !== undefined) record.isVisible = input.is_visible;
     if (input.is_include_total !== undefined) record.isIncludeTotal = input.is_include_total;

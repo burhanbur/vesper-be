@@ -47,13 +47,23 @@ export function consolidateAllocation(source: NetWorthSource, observed: Date): A
     }
     classes.set(kind, group);
   }
-  const cardIds = new Set(
-    source.accounts.filter((account) => account.isCreditCard).map((account) => account.id),
-  );
+  const accountClassById = new Map<string, AllocationClass['asset_class']>();
+  for (const account of source.accounts) {
+    if (account.isCreditCard) {
+      // A positive card credit remains an asset, but is not liquid cash.
+      accountClassById.set(account.id, 'UNCLASSIFIED');
+    } else if (
+      account.assetClass &&
+      (assetClasses as readonly string[]).includes(account.assetClass)
+    ) {
+      accountClassById.set(account.id, account.assetClass as AllocationClass['asset_class']);
+    } else {
+      accountClassById.set(account.id, 'CASH');
+    }
+  }
   for (const account of net.accounts) {
-    // A positive card credit remains an asset, but is not liquid cash.
     if (new Decimal(account.balance).gt(0))
-      add(cardIds.has(account.account_id) ? 'UNCLASSIFIED' : 'CASH', account.balance);
+      add(accountClassById.get(account.account_id) ?? 'CASH', account.balance);
   }
   add('RECEIVABLE', net.receivables_value ?? null);
   for (const holding of net.holdings) {

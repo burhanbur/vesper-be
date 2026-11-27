@@ -1,5 +1,6 @@
 import { z } from '../../common/openapi/zod.js';
 import { AppError } from '../../common/errors/app-error.js';
+import { generateId } from '../../common/utils/id.js';
 import {
   Prisma,
   type BillSchedule,
@@ -31,6 +32,7 @@ export function toBillDto(b: BillSchedule) {
     transaction_type: b.transactionType,
     amount_type: b.amountType,
     amount: b.amount.toFixed(2),
+    admin_fee: b.adminFee.toFixed(2),
     account_id: b.accountId,
     category_id: b.categoryId,
     obligation_id: b.obligationId,
@@ -113,13 +115,17 @@ export class BillRepository {
         data:
           operation === 'DELETE'
             ? { ...data, version: { increment: 1 } }
-            : {
-              title: UpdateBillSchema.parse(payload).title,
-              active: UpdateBillSchema.parse(payload).active,
-              reminderEnabled: UpdateBillSchema.parse(payload).reminder_enabled,
-              reminderDays: UpdateBillSchema.parse(payload).reminder_days,
-              version: { increment: 1 },
-            },
+            : (() => {
+              const parsed = UpdateBillSchema.parse(payload);
+              return {
+                title: parsed.title,
+                active: parsed.active,
+                reminderEnabled: parsed.reminder_enabled,
+                reminderDays: parsed.reminder_days,
+                ...(parsed.admin_fee !== undefined ? { adminFee: parsed.admin_fee } : {}),
+                version: { increment: 1 },
+              };
+            })(),
       });
     }
     const input = CreateBillSchema.parse(payload);
@@ -182,6 +188,7 @@ export class BillRepository {
         transactionType: input.transaction_type,
         amountType: input.amount_type,
         amount: input.amount,
+        adminFee: input.transaction_type === 'EXPENSE' ? input.admin_fee : '0.00',
         accountId: input.account_id,
         categoryId: input.category_id,
         obligationId: input.obligation_id,
@@ -200,6 +207,7 @@ export class BillRepository {
     bill: BillSchedule,
     occurrenceId: string,
     ledgerId: string,
+    feeLedgerId?: string | null,
   ) {
     await publish(
       this.tx,
@@ -220,6 +228,18 @@ export class BillRepository {
         : 'DELETE',
       null,
     );
+    if (feeLedgerId) {
+      await publish(
+        this.tx,
+        'transactions',
+        feeLedgerId,
+        [userId],
+        (await this.tx.transaction.count({ where: { id: feeLedgerId, deletedAt: null } }))
+          ? 'UPDATE'
+          : 'DELETE',
+        null,
+      );
+    }
   }
   async command(userId: string, id: string, raw: BillCommandInput, cancel = false) {
     const tx = this.tx,
@@ -405,6 +425,41 @@ export class BillRepository {
           updatedBy: userId,
         },
       });
+      const adminFee = input.admin_fee ? new Prisma.Decimal(input.admin_fee) : new Prisma.Decimal(0);
+      if (adminFee.gt(0) && bill.transactionType === 'EXPENSE') {
+        const feeLedgerId = input.fee_ledger_id ?? generateId();
+        let feeCategory = await tx.category.findFirst({
+          where: { userId, name: 'Biaya Admin', type: 'EXPENSE', deletedAt: null },
+          orderBy: { id: 'asc' },
+        });
+        if (!feeCategory) {
+          feeCategory = await tx.category.create({
+            data: {
+              id: generateId(),
+              userId,
+              name: 'Biaya Admin',
+              type: 'EXPENSE',
+              icon: 'receipt',
+              color: '#64748B',
+            },
+          });
+          await publish(tx, 'categories', feeCategory.id, [userId], 'CREATE', null);
+        }
+        await tx.transaction.create({
+          data: {
+            id: feeLedgerId,
+            billCommandId: id,
+            accountId: bill.accountId,
+            categoryId: feeCategory.id,
+            type: 'EXPENSE',
+            amount: adminFee,
+            transactedAt: new Date(input.transacted_at),
+            description: `Biaya admin: ${bill.title}`,
+            createdBy: userId,
+            updatedBy: userId,
+          },
+        });
+      }
       await recomputeLedgerBalances(tx, accounts);
     }
     const status =
@@ -427,7 +482,7 @@ export class BillRepository {
         include: occurrenceInclude,
       });
     await tx.billCommand.update({ where: { id }, data: { outcome: 'APPLIED', occurrenceId } });
-    await this.snapshots(userId, bill, occurrenceId, input.ledger_id);
+    await this.snapshots(userId, bill, occurrenceId, input.ledger_id, input.fee_ledger_id);
     return { status: 'applied' as const, server_data: toBillOccurrenceDto(occurrence) };
   }
 }

@@ -22,9 +22,14 @@ export const CreditLimitSchema = z
   .refine((value) => /[1-9]/.test(value), 'Limit kredit harus positif.')
   .nullable()
   .describe('Optional advisory decimal(20,2) limit, transported exactly; null means untracked.');
+export const AccountAssetClassSchema = z
+  .enum(['CASH', 'RECEIVABLE', 'STOCK', 'MUTUAL_FUND', 'CRYPTO', 'BOND', 'GOLD', 'OTHER'])
+  .nullable()
+  .describe('Optional gross asset allocation class override; null defaults to CASH.');
 const editable = {
   is_credit_card: z.boolean(),
   credit_limit: CreditLimitSchema,
+  asset_class: AccountAssetClassSchema,
   account_type_id: z.uuid(),
   parent_account_id: z.uuid().nullable(),
   icon: z.string().trim().min(1).max(120).nullable(),
@@ -39,6 +44,7 @@ export const CreateAccountSchema = z.strictObject({
   ...editable,
   is_credit_card: editable.is_credit_card.default(false),
   credit_limit: editable.credit_limit.default(null),
+  asset_class: editable.asset_class.default(null),
   parent_account_id: editable.parent_account_id.default(null),
   icon: editable.icon.default(null),
   currency: editable.currency.default('IDR'),

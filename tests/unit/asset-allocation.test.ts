@@ -159,6 +159,60 @@ describe('gross asset allocation', () => {
     });
     expect(r.instruments[0]!.unavailable_reasons).toContain('invalid_position');
   });
+  it('classifies positive non-card account balances using optional account assetClass override', () => {
+    const source: NetWorthSource = {
+      accounts: [
+        {
+          id: 'bank',
+          isCreditCard: false,
+          assetClass: null,
+          balance: decimal('500'),
+          isIncludeTotal: true,
+          children: [],
+          accountType: { category: 'CASH' },
+        },
+        {
+          id: 'bibit',
+          isCreditCard: false,
+          assetClass: 'MUTUAL_FUND',
+          balance: decimal('300'),
+          isIncludeTotal: true,
+          children: [],
+          accountType: { category: 'INVESTMENT' },
+        },
+        {
+          id: 'pegadaian',
+          isCreditCard: false,
+          assetClass: 'GOLD',
+          balance: decimal('200'),
+          isIncludeTotal: true,
+          children: [],
+          accountType: { category: 'INVESTMENT' },
+        },
+      ],
+      positions: [],
+      instruments: [],
+      obligations: [],
+    };
+    const r = consolidateAllocation(source, at);
+    expect(r).toMatchObject({
+      status: 'complete',
+      known_assets: '1000.00',
+      total_assets: '1000.00',
+    });
+    expect(r.classes.find((c) => c.asset_class === 'CASH')).toMatchObject({
+      market_value: '500.00',
+      weight_percent: '50.00',
+    });
+    expect(r.classes.find((c) => c.asset_class === 'MUTUAL_FUND')).toMatchObject({
+      market_value: '300.00',
+      weight_percent: '30.00',
+    });
+    expect(r.classes.find((c) => c.asset_class === 'GOLD')).toMatchObject({
+      market_value: '200.00',
+      weight_percent: '20.00',
+    });
+  });
   it('uses one owner/date read and never captures history or invokes mutation adapters', async () => {
     const repository = {
       read: vi.fn().mockResolvedValue(fixture()),
