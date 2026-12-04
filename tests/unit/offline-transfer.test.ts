@@ -45,7 +45,7 @@ function harness() {
       findFirst: vi.fn().mockResolvedValue({ id: uuid(99), userId: actor, category: 'CASH' }),
     },
     category: {
-      findFirst: vi.fn().mockResolvedValue({ id: uuid(88), userId: actor, name: 'Biaya Admin', type: 'EXPENSE' }),
+      findFirst: vi.fn().mockResolvedValue({ id: uuid(88), userId: actor, name: 'Admin', type: 'EXPENSE' }),
       create: vi.fn(async ({ data }: { data: { id: string } }) => data),
     },
   };

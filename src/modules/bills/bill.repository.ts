@@ -429,7 +429,12 @@ export class BillRepository {
       if (adminFee.gt(0) && bill.transactionType === 'EXPENSE') {
         const feeLedgerId = input.fee_ledger_id ?? generateId();
         let feeCategory = await tx.category.findFirst({
-          where: { userId, name: 'Biaya Admin', type: 'EXPENSE', deletedAt: null },
+          where: {
+            userId,
+            name: { equals: 'Admin', mode: 'insensitive' },
+            type: 'EXPENSE',
+            deletedAt: null,
+          },
           orderBy: { id: 'asc' },
         });
         if (!feeCategory) {
@@ -437,9 +442,9 @@ export class BillRepository {
             data: {
               id: generateId(),
               userId,
-              name: 'Biaya Admin',
+              name: 'Admin',
               type: 'EXPENSE',
-              icon: 'receipt',
+              icon: 'receipt_long',
               color: '#64748B',
             },
           });

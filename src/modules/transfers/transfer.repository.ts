@@ -404,13 +404,15 @@ export class PrismaTransferRepository implements TransferRepository {
             }
             feeCategoryId = category.id;
           } else {
-            const existingCategory =
-              (await tx.category.findFirst({
-                where: { userId: ownerId, type: 'EXPENSE', name: 'Biaya Admin', deletedAt: null },
-              })) ??
-              (await tx.category.findFirst({
-                where: { userId: ownerId, type: 'EXPENSE', name: 'Lainnya', deletedAt: null },
-              }));
+            const existingCategory = await tx.category.findFirst({
+              where: {
+                userId: ownerId,
+                type: 'EXPENSE',
+                name: { equals: 'Admin', mode: 'insensitive' },
+                deletedAt: null,
+              },
+              orderBy: { id: 'asc' },
+            });
             if (existingCategory) {
               feeCategoryId = existingCategory.id;
             } else {
@@ -418,9 +420,9 @@ export class PrismaTransferRepository implements TransferRepository {
                 data: {
                   id: generateId(),
                   userId: ownerId,
-                  name: 'Biaya Admin',
+                  name: 'Admin',
                   type: 'EXPENSE',
-                  icon: 'receipt',
+                  icon: 'receipt_long',
                   color: '#64748B',
                   version: 1n,
                 },
